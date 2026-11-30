@@ -89,12 +89,18 @@ async function expXlsx(){const dl=window.claude?await claude.use('downloads'):nu
 if(typeof XLSX=='undefined'){imsg('Excel library failed to load.');return}
 const{H,rows}=bpData();const ws=XLSX.utils.aoa_to_sheet([H,...rows]);ws['!cols']=H.map((h,i)=>({wch:i?Math.max(14,h.length+2):22}));
 const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Branch Performance');
+const cd=window.__chData;if(cd){const hd=[cd.isM?'Week':'Month',cd.curName+' Income',cd.prevName+' Income','Monthly Target'].concat(cd.cum?['Running Total ('+cd.curName+')']:[]).concat(['Reached Target?']);
+ const rr=cd.labels.map((l,i)=>[l,Math.round(cd.current[i]),Math.round(cd.previous[i]),Math.round(cd.tline[i]||0)].concat(cd.cum?[Math.round(cd.cum[i])]:[]).concat([cd.tline[i]>0?((cd.cum?cd.cum[i]:cd.current[i])>=cd.tline[i]?'Yes':'No'):'']));
+ const tr=['TOTAL',rr.reduce((a,r)=>a+r[1],0),rr.reduce((a,r)=>a+r[2],0)];while(tr.length<hd.length)tr.push('');
+ const gs=XLSX.utils.aoa_to_sheet([[cd.title],[]].concat(cd.cards.map(c=>[c[0],c[1]])).concat([[],hd],rr,[tr]));gs['!cols']=[{wch:34},{wch:20},{wch:20},{wch:18},{wch:24},{wch:16}];XLSX.utils.book_append_sheet(wb,gs,'Income Graph')}
 const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
 try{await dl.save({filename:'branch-performance-'+(PER.m?pk(PER.m):PER.y)+'.xlsx',data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})});imsg('Excel file ready.')}catch(e){imsg(e&&e.code=='declined'?'Download cancelled.':'Could not download the file.')}}
 async function expPdf(){const dl=window.claude?await claude.use('downloads'):null;if(!dl){imsg('Download is not available in this view.');return}
 const J=window.jspdf&&window.jspdf.jsPDF;if(!J){imsg('PDF library failed to load.');return}
 try{const{H,rows}=bpData(),doc=new J({orientation:'landscape',unit:'mm',format:'a3'});if(typeof doc.autoTable!='function'){imsg('PDF table library failed to load.');return}
 const lab=PER.m?MN[PER.m-1]+' '+PER.y:'Year '+PER.y,fm=(v,h)=>/Performance/.test(h)?v+'%':/Income|Target|Need to Achieve/.test(h)?(/Week/.test(h)&&!v?'-':'PHP '+Math.round(v).toLocaleString('en-PH')):/Service Repaired/.test(h)&&!v?'-':String(v);
+let sy=14;if(window.__chartCanvas&&document.querySelector('#ch svg')){try{const cv=await window.__chartCanvas('ch','chT'),pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight();let w=pw-24,h=w*cv.height/cv.width;if(h>ph-26){h=ph-26;w=h*cv.width/cv.height}
+doc.setFontSize(14);doc.text('Branch Performance - '+lab+' - Income line graph',6,10);doc.addImage(cv.toDataURL('image/png'),'PNG',(pw-w)/2,14,w,h);doc.addPage()}catch(e){}}
 doc.setFontSize(14);doc.text('Branch Performance - '+lab,6,10);
 doc.autoTable({head:[H],body:rows.map(r=>r.map((v,j)=>fm(v,H[j]))),startY:14,theme:'grid',styles:{fontSize:5.2,cellPadding:.9,halign:'center',valign:'middle',overflow:'linebreak'},headStyles:{fillColor:[20,40,75],textColor:255,fontSize:5,halign:'center'},columnStyles:{0:{halign:'left',fontStyle:'bold'}},margin:{left:6,right:6,top:10,bottom:8},didParseCell:d=>{if(d.section=='body'&&d.row.index==rows.length-1){d.cell.styles.fontStyle='bold';d.cell.styles.fillColor=[230,235,244]}}});
 const out=doc.output('arraybuffer');
@@ -231,9 +237,9 @@ function drawPartsKpis(){const total=SPB.reduce((s,b)=>s+spMo(b),0),set=SPB.filt
 function fk(){}
 // chart
 function noticeRows(list){return list.map(({x,target,income})=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--bd)"><div><b>'+esc(x.b)+'</b><div class="sub">'+esc(x.ar)+'</div></div><span class="sub">Needs '+peso(target-income)+' · '+peso(income)+' / '+peso(target)+'</span></div>').join('')}
-function drawNotices(){if(!B.length){window.__noticeL=[];if($('#noticeDlg').open)$('#noticeDlg').close();$('#mix').innerHTML='<p class="sub">No branch data yet. Add a branch to begin.</p>';return}const L=B.map(x=>({x,target:TG(x),income:x.wi.reduce((s,w)=>s+w,0)})).filter(o=>o.target>o.income).sort((a,b)=>(b.target-b.income)-(a.target-a.income));window.__noticeL=L;if(!L.length){if($('#noticeDlg').open)$('#noticeDlg').close();$('#mix').innerHTML='<p class="sub">All branches have achieved the selected period target.</p>';return}const shown=L.slice(0,5),extra=L.slice(5);$('#mix').innerHTML='<p class="sub">Branches below the selected period target'+(L.length>5?' · Showing 5 of '+L.length:'')+':</p>'+noticeRows(shown)+(L.length>5?'<p><button type="button" class="tbtn" id="moreNotices">Show More</button></p>':'');if(L.length>5)$('#moreNotices').onclick=()=>{const dlg=$('#noticeDlg');$('#noticeDlgSub').textContent='Showing '+extra.length+' additional branches below the selected period target.';$('#noticeItems').innerHTML=noticeRows(extra);dlg.showModal()};if($('#noticeDlg').open&&L.length>5){$('#noticeDlgSub').textContent='Showing '+extra.length+' additional branches below the selected period target.';$('#noticeItems').innerHTML=noticeRows(extra)}}
+function drawNotices(){if(!B.length){window.__noticeL=[];if($('#noticeDlg').open)$('#noticeDlg').close();$('#mix').innerHTML='<p class="sub">No branch data yet. Add a branch to begin.</p>';return}const ar=$('#a1').value,AL=ar?' in '+ar:'',L=B.filter(x=>!ar||x.ar==ar).map(x=>({x,target:TG(x),income:x.wi.reduce((s,w)=>s+w,0)})).filter(o=>o.target>o.income).sort((a,b)=>(b.target-b.income)-(a.target-a.income));window.__noticeL=L;if(!L.length){if($('#noticeDlg').open)$('#noticeDlg').close();$('#mix').innerHTML='<p class="sub">All branches'+AL+' have achieved the selected period target.</p>';return}const shown=L.slice(0,5),extra=L.slice(5);$('#mix').innerHTML='<p class="sub">Branches'+AL+' below the selected period target'+(L.length>5?' · Showing 5 of '+L.length:'')+':</p>'+noticeRows(shown)+(L.length>5?'<p><button type="button" class="tbtn" id="moreNotices">Show More</button></p>':'');if(L.length>5)$('#moreNotices').onclick=()=>{const dlg=$('#noticeDlg');$('#noticeDlgSub').textContent='Showing '+extra.length+' additional branches below the selected period target.';$('#noticeItems').innerHTML=noticeRows(extra);dlg.showModal()};if($('#noticeDlg').open&&L.length>5){$('#noticeDlgSub').textContent='Showing '+extra.length+' additional branches below the selected period target.';$('#noticeItems').innerHTML=noticeRows(extra)}}
 $('#closeNotices').onclick=()=>$('#noticeDlg').close();
-function drawCh(){
+function drawCh(){window.__chData=null;
  if(!B.length){$('#ch').innerHTML='<p class="sub">No branch data yet. Add a branch to begin.</p>';$('#mix').innerHTML='<p class="sub">No branch data yet.</p>';return}
  const L=fB(),isM=!!PER.m,prevYear=PER.y-1,key=(y,m)=>y+'-'+String(m).padStart(2,'0'),wk=(x,y,m)=>(x.wp&&x.wp[key(y,m)])||[],sel=$('#b1').value,active=sel||$('#q1').value||$('#a1').value||$('#c1').value,
  label=sel?sel:active?'Filtered Branches ('+L.length+')':'All Branches';
@@ -255,6 +261,7 @@ function drawCh(){
   cards=[['Total Income of Year '+PER.y,peso(sum(current))],['Total Income of Year '+prevYear,peso(sum(previous))],['Top month in '+PER.y,current[bi]>0?MN[bi]:'—'],['Months that reached the target',current.filter((v,i)=>tline[i]>0&&v>=tline[i]).length+' of '+tline.filter(v=>v>0).length]];
  }
  if(!current.concat(previous).some(v=>v>0)){$('#ch').innerHTML='<p class="sub">No income recorded for '+esc(label)+' in '+(isM?curName+' or '+prevName:'these years')+'.</p>';return}
+ window.__chData={title:$('#chT').textContent,labels:full,curName,prevName,current,previous,tline,cum,isM,cards};
  const n=labels.length,short=v=>v>=1000000?'₱'+(v/1000000).toFixed(1)+'m':v>=1000?'₱'+(v/1000).toFixed(0)+'k':peso(v),
  W=720,H=360,left=64,right=84,top=28,bottom=48,pw=W-left-right,ph=H-top-bottom,mx=Math.max(1,...scaleExtra,...current,...previous),px=i=>left+i*pw/(n-1),py=v=>top+ph-v/mx*ph,base=top+ph;
  let s=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:100%;height:auto;display:block" role="img" aria-label="Income comparison for ${esc(label)}: ${curName} and ${prevName}">`;
@@ -282,7 +289,7 @@ $('#tb').innerHTML=fB().sort((a,b)=>(a[sk]>b[sk]?1:-1)*sd).map(x=>`<tr><td><b>${
  e.onblur=()=>{const x=B[e.dataset.i],k=+e.dataset.k;e.value=x.wi[k]?peso(x.wi[k]):''};
 });document.querySelectorAll('#tb .sv').forEach(e=>{e.oninput=()=>{const c=e.value.replace(/[^0-9]/g,'');if(c!==e.value)e.value=c;const x=B[e.dataset.i],k=+e.dataset.k;if(!PER.m)return;x.sw[k]=parseInt(c,10)||0;document.querySelectorAll('#tb .tt[data-i="'+e.dataset.i+'"]').forEach(c=>c.innerHTML=tc(x)[c.dataset.j]);ft();sv()}});ft();anim()}
 document.querySelectorAll('th[data-k]').forEach(h=>h.onclick=()=>{sd=sk==h.dataset.k?-sd:1;sk=h.dataset.k;rt()});
-$('#q1').oninput=$('#c1').onchange=$('#a1').onchange=$('#b1').onchange=()=>{rt();drawCh()};
+$('#q1').oninput=$('#c1').onchange=$('#a1').onchange=$('#b1').onchange=()=>{rt();drawCh()};$('#a1').addEventListener('change',()=>drawNotices());
 
 function drawPartsTargets(){const q=$('#qpt').value.toLowerCase(),visible=SPB.filter(b=>b.toLowerCase().includes(q)),render=(id,list,ro)=>{$('#'+id).innerHTML=list.map(b=>{const branch=B.find(x=>x.b==b),fallback=branch?(branch.dc??branch.c):'',c=SPC[b]||fallback,target=spMo(b);if(ro)return`<tr><td><b>${esc(b)}</b></td><td>${c?`<span class="tag ${c}">CLASS ${c}</span>`:'<span class="sub">—</span>'}</td><td class="num">${target?peso(target):'<span class="sub">—</span>'}</td><td class="num">${peso(target/D)}</td></tr>`;return`<tr><td><b>${esc(b)}</b></td><td><select class="pt-class tbtn ${c}" data-b="${esc(b)}" aria-label="Classification for ${esc(b)}"><option value="">Select classification</option>${['A','B','C'].map(k=>`<option value="${k}"${k==c?' selected':''}>CLASS ${k}</option>`).join('')}</select></td><td><input class="pt-target" type="number" min="0" step="1000" data-b="${esc(b)}" value="${target||''}" placeholder="₱" aria-label="Monthly spare-parts target for ${esc(b)}"></td><td class="num">${peso(target/D)}</td></tr>`}).join('')||'<tr><td colspan="4" class="sub">No branches found.</td></tr>'};render('sptb',visible);drawPartsReport();document.querySelectorAll('.pt-class').forEach(e=>e.onchange=()=>{SPC[e.dataset.b]=e.value;try{localStorage.setItem('sparePartsClassifications',JSON.stringify(SPC))}catch(e){}drawPartsTargets();anim()});document.querySelectorAll('.pt-target').forEach(e=>e.onchange=()=>{const v=Math.max(0,+e.value||0);if(PER.m){const k=PER.y+'-'+String(PER.m).padStart(2,'0');(SPTM[k]||(SPTM[k]={}))[e.dataset.b]=v;try{localStorage.setItem('sparePartsTargetsMonthly',JSON.stringify(SPTM))}catch(e){}}else{SPT[e.dataset.b]=v;try{localStorage.setItem('sparePartsTargets',JSON.stringify(SPT))}catch(e){}}drawPartsTargets();drawPartsKpis();anim()})}
 $('#qpt').oninput=drawPartsTargets;
@@ -432,14 +439,14 @@ function umSlices(rows,tot,col,tipFn,meta){const R=95,C=110;let ang=-Math.PI/2,s
   if(f>=.06){const m=ang+f*Math.PI,tx=C+R*.62*Math.cos(m),ty=C+R*.62*Math.sin(m);sl+='<text x="'+tx.toFixed(1)+'" y="'+(ty+4).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" style="pointer-events:none;paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2px">'+Math.round(f*100)+'%</text>'}
   ang=a2});return sl}
 function umBranchParts(list){const tot=list.length;
- const by={};list.forEach(o=>{const b=String(o.r.b||'').trim()||'Not specified';(by[b]||(by[b]=[])).push(o.r)});
- const all=Object.entries(by).sort((x,y)=>y[1].length-x[1].length||x[0].localeCompare(y[0])),TOP=8,head=all.slice(0,TOP),rest=all.slice(TOP);
- umRest=new Set(rest.map(([b])=>b));const rows=head.map(([k,v])=>[k,v.length]);const tot2=rows.reduce((q,z)=>q+z[1],0)||1;
- const PAL=['#3b82f6','#f59e0b','#8b5cf6','#10b981','#ef4444','#ec4899','#14b8a6','#eab308','#94a3b8'],col={};rows.forEach(([k],i)=>col[k]=k=='Others'?'#94a3b8':PAL[i%8]);
+ const by={};list.forEach(o=>{const b=String(o.r.a||'').trim()||'Not specified';(by[b]||(by[b]=[])).push(o.r)});
+ const all=Object.entries(by).sort((x,y)=>y[1].length-x[1].length||x[0].localeCompare(y[0])),TOP=40,head=all.slice(0,TOP),rest=all.slice(TOP);
+ umRest=new Set(rest.map(([b])=>b));const rows=head.map(([k,v])=>[k,v.length]);const tot2=tot||1;
+ const PAL=['#3b82f6','#f59e0b','#8b5cf6','#10b981','#ef4444','#ec4899','#14b8a6','#eab308','#06b6d4','#f97316','#84cc16','#a855f7'],col={};rows.forEach(([k],i)=>col[k]=PAL[i%PAL.length]);
  const vt=v=>{const c={};v.forEach(r=>{const x=(r.v||'').trim()||'Not specified';c[x]=(c[x]||0)+1});return Object.entries(c).sort((x,y)=>y[1]-x[1])};
  const tipFn=(k,n)=>{const pc=(n/tot2*100).toFixed(1)+'%';if(false)return'<b>Other '+rest.length+' branch'+(rest.length>1?'es':'')+'</b><br>'+n+' of '+tot+' records · <b>'+pc+'</b><br>'+rest.slice(0,6).map(([b,v])=>esc(b)+': '+v.length).join('<br>')+(rest.length>6?'<br>+'+(rest.length-6)+' more':'');
-  const v=by[k],ar=[...new Set(v.map(r=>r.a).filter(Boolean))].join(', ');return'<b>'+esc(k)+'</b>'+(ar?'<br><span style="opacity:.75">'+esc(ar)+'</span>':'')+'<br>'+n+' of '+tot+' record'+(tot>1?'s':'')+' · <b>'+pc+'</b> of the top '+rows.length+'<br>'+vt(v).map(([x,c])=>esc(x)+': '+c).join('<br>')};
- return{svg:'<svg viewBox="0 0 220 220" role="img" aria-label="Pie chart of violations per branch" style="display:block;margin:0 auto;width:min(260px,100%);height:auto;overflow:visible">'+umSlices(rows,tot2,col,tipFn,k=>['b',k=='Others'&&rest.length?'__others':k])+'</svg>',
+  const v=by[k],bc={};v.forEach(r=>{const x=umNm(r.b);bc[x]=(bc[x]||0)+1});const tb=Object.entries(bc).sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0]))[0];return'<b>'+esc(k)+'</b><br>'+n+' of '+tot+' record'+(tot>1?'s':'')+' · <b>'+pc+'</b><br>'+vt(v).map(([x,c])=>esc(x)+': '+c).join('<br>')+(tb?'<br><span style="opacity:.75">Most in branch: '+esc(tb[0])+' ('+tb[1]+')</span>':'')};
+ return{svg:'<svg viewBox="0 0 220 220" role="img" aria-label="Pie chart of violations per area" style="display:block;margin:0 auto;width:min(260px,100%);height:auto;overflow:visible">'+umSlices(rows,tot2,col,tipFn,k=>['b',k=='Others'&&rest.length?'__others':k])+'</svg>',
  legend:rows.map(([k,n])=>'<div class="umrow" data-kind="b" data-k="'+esc(k=='Others'&&rest.length?'__others':k)+'" title="Click for the summary and pie graph" style="display:flex;align-items:center;gap:10px;padding:7px 6px;border-bottom:1px solid var(--bd)"><i style="width:12px;height:12px;border-radius:3px;background:'+col[k]+';flex:0 0 auto"></i><span style="flex:1;font-weight:600;overflow-wrap:anywhere">'+esc(k=='Others'&&rest.length?'Others ('+rest.length+' branches)':k)+'</span><span class="sub num">'+n+' record'+(n>1?'s':'')+'</span><b class="num" style="min-width:56px;text-align:right">'+(n/tot*100).toFixed(1)+'%</b></div>').join('')}}
 let umCur=[],umRest=new Set(),umShow=false;
 const umNm=v=>String(v||'').trim()||'Not specified';
@@ -449,16 +456,16 @@ function umPieBlock(title,recs,key,isViol){const tot=recs.length,rows=umRowsOf(r
  const svg='<svg viewBox="0 0 220 220" role="img" style="display:block;margin:0 auto;width:min(230px,100%);height:auto;overflow:visible">'+umSlices(rows,tot,col,(k,n)=>'<b>'+esc(k)+'</b><br>'+n+' of '+tot+' record'+(tot>1?'s':'')+' · <b>'+(n/tot*100).toFixed(1)+'%</b>')+'</svg>';
  return'<div style="min-width:0"><div style="font-weight:700;text-align:center;margin:0 0 8px">'+title+'</div>'+svg+'<div style="margin-top:10px">'+rows.map(([k,n])=>'<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--bd);font-size:13px"><i style="width:11px;height:11px;border-radius:3px;background:'+col[k]+';flex:0 0 auto"></i><span style="flex:1;min-width:0;overflow-wrap:anywhere">'+esc(k)+'</span><span class="sub num">'+n+'</span><b class="num" style="min-width:50px;text-align:right">'+(n/tot*100).toFixed(1)+'%</b></div>').join('')+'</div></div>'}
 function umPop(kind,key){const all=umCur.length;let recs,title,sub,pies;
- const vOf=r=>umNm(r.v),bOf=r=>umNm(r.b);
- if(kind=='v'){recs=umCur.map(o=>o.r).filter(r=>vOf(r)==key);title=key;sub='Violation type';pies=[['By branch',bOf,0],['By position',r=>r.p,0]]}
+ const vOf=r=>umNm(r.v),bOf=r=>umNm(r.b),aOf=r=>umNm(r.a);
+ if(kind=='v'){recs=umCur.map(o=>o.r).filter(r=>vOf(r)==key);title=key;sub='Violation type';pies=[['By area',aOf,0],['By position',r=>r.p,0]]}
  else if(key=='__others'){recs=umCur.map(o=>o.r).filter(r=>umRest.has(bOf(r)));title='Other branches';sub=umRest.size+' branches outside the top 8';pies=[['By branch',bOf,0],['By violation',vOf,1]]}
- else{recs=umCur.map(o=>o.r).filter(r=>bOf(r)==key);title=key;const ar=[...new Set(recs.map(r=>r.a).filter(Boolean))].join(', ');sub='Branch'+(ar?' · '+ar:'');pies=[['By violation',vOf,1],['By position',r=>r.p,0]]}
+ else{recs=umCur.map(o=>o.r).filter(r=>aOf(r)==key);title=key;const nb=new Set(recs.map(bOf)).size;sub='Area · '+nb+' branch'+(nb>1?'es':'');pies=[['By violation',vOf,1],['By branch',bOf,0],['By position',r=>r.p,0]]}
  const n=recs.length;if(!n)return;const emp=new Set(recs.map(r=>String(r.n||'').trim().toLowerCase()+'|'+bOf(r))).size,ds=recs.map(r=>r.d).filter(Boolean).sort();
  const topOf=f=>{const z=umRowsOf(recs,f,100)[0];return z?z[0]+' ('+z[1]+')':'—'};
  const t=(l,v,s)=>'<div class="card" style="padding:10px 12px;min-width:0"><div class="sub">'+l+'</div><div style="font-weight:700;font-size:15px;margin:2px 0;overflow-wrap:anywhere">'+v+'</div>'+(s?'<div class="sub" style="font-size:12px">'+s+'</div>':'')+'</div>';
  const tiles=t('Records',n,(n/all*100).toFixed(1)+'% of all '+all)+t('Employees',emp,'with a record here')+t('Period',ds.length?esc(ds[0])+(ds[ds.length-1]!=ds[0]?' to '+esc(ds[ds.length-1]):''):'—','')
-  +(kind=='v'?t('Branch with the most',esc(topOf(bOf)),''):t('Most frequent violation',esc(topOf(vOf)),''))+t('Position with the most',esc(topOf(r=>r.p)),'');
- const ec={};recs.forEach(r=>{const k=(String(r.n||'').trim()||'Not specified')+(kind=='v'||key=='__others'?' · '+bOf(r):'');ec[k]=(ec[k]||0)+1});const rep=Object.entries(ec).sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0])).slice(0,5);
+  +(kind=='v'?t('Area with the most',esc(topOf(aOf)),'')+t('Branch with the most',esc(topOf(bOf)),''):t('Most frequent violation',esc(topOf(vOf)),'')+t('Branch with the most',esc(topOf(bOf)),''))+t('Position with the most',esc(topOf(r=>r.p)),'');
+ const ec={};recs.forEach(r=>{const k=(String(r.n||'').trim()||'Not specified')+(kind!='x'?' · '+bOf(r):'');ec[k]=(ec[k]||0)+1});const rep=Object.entries(ec).sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0])).slice(0,5);
  const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px';
  o.innerHTML='<div class="card" style="width:min(980px,100%);max-height:90vh;overflow:auto"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div><h2 style="margin:0">'+esc(title)+'</h2><p class="sub" style="margin:4px 0 14px">'+esc(sub)+' · follows the current filters</p></div><button class="tbtn umpx" aria-label="Close">✕ Close</button></div>'
   +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:18px">'+tiles+'</div>'
@@ -479,11 +486,11 @@ function umCharts(list){const box=$('#umpie');if(!box)return;const old=$('#umpie
  const T=umTypeParts(list),Bp=umBranchParts(list),tile=(lab,t)=>'<div class="card" style="padding:12px 14px;min-width:0"><div class="sub">'+lab+'</div><div style="font-weight:700;font-size:16px;margin:2px 0;overflow-wrap:anywhere">'+t.names.map(esc).join(' / ')+'</div><div class="sub">'+t.n+' violation'+(t.n>1?'s':'')+' · '+(t.n/tot*100).toFixed(1)+'% of all'+(t.names.length>1?' (tie)':'')+'</div></div>',
  h3=t=>'<div style="font-weight:700;margin:0 0 10px;text-align:center">'+t+'</div>',h4=t=>'<div style="font-weight:700;margin:0 0 2px">'+t+'</div><div class="sub" style="font-size:12px;margin:0 0 4px">Click a row for its summary and pie graph</div>';
  box.innerHTML='<h2 style="margin-bottom:4px">Violation Breakdown</h2><p class="sub" style="margin:0 0 16px">'+tot+' record'+(tot>1?'s':'')+' · hover a slice for details · follows the search and filters above</p>'
- +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px;margin-bottom:22px"><div>'+h3('By violation')+T.svg+'</div><div>'+h3('By branch')+Bp.svg+'</div></div>'
+ +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px;margin-bottom:22px"><div>'+h3('By violation')+T.svg+'</div><div>'+h3('Area')+Bp.svg+'</div></div>'
  +'<div style="border-top:1px solid var(--bd);padding-top:16px"><div style="font-weight:700;font-size:15px;margin-bottom:12px">Summary</div>'
- +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:18px">'+tile('Branch that violates the most',T.tb)+tile('Position that violates the most',T.tp)+'</div>'
+ +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:18px">'+tile('Area that violates the most',umTop(list,r=>r.a))+tile('Branch that violates the most',T.tb)+tile('Position that violates the most',T.tp)+'</div>'
  +'<button type="button" class="tbtn" id="umdtg" aria-expanded="'+umShow+'">'+(umShow?'▴ Hide details':'▾ Show details')+'</button> <span class="sub" style="font-size:12px">Tip: click a slice of either pie for its full summary.</span>'
- +'<div id="umdet" style="margin-top:14px;'+(umShow?'':'display:none;')+'grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px"><div>'+h4('Violation details')+T.legend+'</div><div>'+h4('Branch details')+Bp.legend+'</div></div></div>';
+ +'<div id="umdet" style="margin-top:14px;'+(umShow?'':'display:none;')+'grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px"><div>'+h4('Violation details')+T.legend+'</div><div>'+h4('Area details')+Bp.legend+'</div></div></div>';
  if(umShow)$('#umdet').style.display='grid'}
 function draw(){const f=$('#umf'),fv=f.value;if(!$('#uma').options.length){$('#uma').innerHTML=aOpts;fillB()}f.innerHTML='<option value="">All areas</option>'+aOpts;f.value=fv;
 const mEl=$('#umfm'),mPrev=mEl.value,ms=[...new Set(U.map(r=>(r.d||'').slice(0,7)).filter(Boolean))].sort().reverse();mEl.innerHTML='<option value="">All months</option>'+ms.map(k=>'<option value="'+k+'">'+MN[+k.slice(5,7)-1]+' '+k.slice(0,4)+'</option>').join('');mEl.value=ms.includes(mPrev)?mPrev:'';const fmv=mEl.value;
@@ -588,14 +595,15 @@ function draw(){const A=ALL(),L=vis();
 $('#ctr').innerHTML=L.length?L.map(b=>{const i=A.indexOf(b);return'<tr class="'+cls(b)+'"><td><b>'+esc(b)+'</b></td><td>'+esc(g(b,'l'))+'</td><td>'+esc(g(b,'e'))+'</td><td class="num">'+esc(g(b,'s'))+'</td><td class="num">'+esc(g(b,'x'))+'</td><td>'+esc(g(b,'n'))+'</td><td class="num">'+esc(g(b,'y'))+'</td><td class="num">'+F(g(b,'m'))+'</td><td class="num">'+F(g(b,'w'))+'</td>'+pdfCell(b,i)+'<td style="white-space:nowrap"><button class="tbtn cted" data-i="'+i+'">✏️ Edit</button> <button class="tbtn ctdel" data-i="'+i+'">🗑 Delete</button></td></tr>'}).join(''):'<tr><td colspan="11" class="sub">'+(Object.keys(CT).length||Object.keys(PH).length?'No contracts match the search.':'No contracts yet. Use the form above to add one.')+'</td></tr>';foot();renderLg()}
 /* ----- add / edit form ----- */
 const ids=['ctl','cte','cts','ctx','ctn','cty','ctm','ctw'];let cEd='',cPf=null;
-$('#ctb').innerHTML='<option value="">Select branch</option>'+BR().map(b=>'<option>'+esc(b)+'</option>').join('');
+{const o=$('#ctb');if(o&&o.tagName=='SELECT'){const i=document.createElement('input');i.id='ctb';o.replaceWith(i)}$('#ctb').placeholder='Add branch (type name)';$('#ctb').setAttribute('autocomplete','off')}
 const can=document.createElement('button');can.type='button';can.className='tbtn';can.textContent='Cancel';can.style.display='none';$('#ctadd').after(' ',can);
 function reset(){cEd='';cPf=null;$('#ctb').disabled=false;$('#ctb').value='';ids.forEach(id=>$('#'+id).value='');$('#ctp').value='';$('#ctrmw').hidden=true;$('#ctrm').checked=false;$('#ctadd').textContent='Add contract';can.style.display='none';msg('')}
 can.onclick=reset;
 const yrs=()=>{const a=$('#cts').value,z=$('#ctx').value;if(a&&z&&z>a)$('#cty').value=Math.round((new Date(z)-new Date(a))/(365.25*864e5)*10)/10};
 $('#cts').onchange=$('#ctx').onchange=yrs;
 $('#ctp').onchange=e=>{const f=e.target.files[0];cPf=null;if(!f)return;const er=__pdf.check(f);if(er){msg(er);e.target.value='';return}cPf=f;msg('PDF ready: '+f.name+' ('+__pdf.kb(f.size)+') - it uploads when you save')};
-$('#ctadd').onclick=async()=>{const b=$('#ctb').value;if(!b){msg('Please select a branch.');$('#ctb').focus();return}
+$('#ctadd').onclick=async()=>{let b=$('#ctb').value.trim().replace(/\s+/g,' ');if(!b){msg('Please type the branch name.');$('#ctb').focus();return}
+if(!cEd){const ex=ALL().find(x=>x.toLowerCase()==b.toLowerCase());b=ex||b.toUpperCase()}
 if(!cEd&&has(b)){msg(b+' already has a contract. Use Edit on its row to change it.');return}
 const btn=$('#ctadd');let pf=null;if(cPf){btn.disabled=true;msg('Uploading PDF…');try{pf=await __pdf.save(cPf)}catch(x){msg('Could not upload the PDF: '+(x&&x.message||x));btn.disabled=false;return}btn.disabled=false}
 const v=id=>$('#'+id).value.trim(),nm=id=>+$('#'+id).value||0;
@@ -606,7 +614,7 @@ sv();svp();const was=cEd;reset();draw();msg(was?'Changes saved.':'Contract added
 $('#ctr').addEventListener('click',e=>{const ed=e.target.closest('.cted'),dl=e.target.closest('.ctdel'),pb=e.target.closest('.ctpdf'),im=e.target.closest('.ctimg'),A=ALL();
 if(pb){const u=PH[A[+pb.dataset.i]];if(u&&typeof u=='object')__pdf.open(u);return}
 if(im){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.8);display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;cursor:zoom-out;padding:20px';o.innerHTML='<div style="color:#fff;font-weight:700">'+esc(A[+im.dataset.i])+'</div><img src="'+im.src+'" style="max-width:100%;max-height:85%;border-radius:12px">';o.onclick=()=>o.remove();document.body.appendChild(o);return}
-if(ed){const b=A[+ed.dataset.i];reset();cEd=b;if(!BR().includes(b)){const op=document.createElement('option');op.textContent=b;$('#ctb').appendChild(op)}$('#ctb').value=b;$('#ctb').disabled=true;
+if(ed){const b=A[+ed.dataset.i];reset();cEd=b;$('#ctb').value=b;$('#ctb').disabled=true;
 ids.forEach(id=>{const k={ctl:'l',cte:'e',cts:'s',ctx:'x',ctn:'n',cty:'y',ctm:'m',ctw:'w'}[id];$('#'+id).value=g(b,k)||''});
 $('#ctadd').textContent='💾 Save changes';can.style.display='';const u=PH[b];$('#ctrmw').hidden=!u;msg('Editing '+b+'.'+(u&&typeof u=='object'?' Current PDF: '+u.name+'. Choose a file only to replace it.':''));$('#ctl').scrollIntoView({block:'center',behavior:'smooth'});$('#ctl').focus();return}
 if(dl){const b=A[+dl.dataset.i],o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:20px';
@@ -732,7 +740,7 @@ function pdfOut(k){
 ['svc','oil'].forEach(k=>{
  const C=CF[k];
  $(C.inp).onchange=e=>{const f=e.target.files[0];if(f)doImport(k,f);e.target.value=''};
- $(C.btn).onclick=()=>{dlK=k;$('#asDlSub').textContent='Choose the file format for the '+C.label+' table ('+period()+').';$('#asDlg').showModal()};
+ const _ab=$(C.btn);if(_ab)_ab.onclick=()=>{dlK=k;$('#asDlSub').textContent='Choose the file format for the '+C.label+' table ('+period()+').';$('#asDlg').showModal()};
 });
 $('#asDlC').onclick=()=>$('#asDlg').close();
 $('#asDlX').onclick=()=>{$('#asDlg').close();xlsxOut(dlK)};
@@ -788,6 +796,7 @@ async function chartCanvas(bid,tid){
   x.fillStyle=V('--tx')||'#000';x.font='14px '+F;x.fillText(l.t,lx+30,ly)});
  y+=legRows*24+10;x.fillStyle=V('--mu')||'#666';x.font='13px '+F;wrap(x,note,P,y,iw,18);
  return cv}
+window.__chartCanvas=chartCanvas;
 const blobOf=cv=>new Promise((r,j)=>cv.toBlob(b=>b?r(b):j(new Error('Could not create the image.')),'image/png'));
 async function chartPng(bid,tid,pre){const cv=await chartCanvas(bid,tid);saveFile(pre+stamp()+'.png',await blobOf(cv));say('Image downloaded.')}
 async function chartPdf(bid,tid,pre){const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('PDF library failed to load.');
@@ -796,20 +805,21 @@ async function chartPdf(bid,tid,pre){const J=window.jspdf&&window.jspdf.jsPDF;if
  doc.addImage(cv.toDataURL('image/png'),'PNG',(pw-w)/2,m,w,h);saveFile(pre+stamp()+'.pdf',new Blob([doc.output('arraybuffer')],{type:'application/pdf'}))}
 
 /* ---- notice list ---- */
+const nA=()=>{const a=document.getElementById('a1').value;return a?' - '+a:''};
 const nrows=()=>(window.__noticeL||[]).map(o=>[o.x.b,o.x.ar||'',Math.round(o.target),Math.round(o.income),Math.round(o.target-o.income)]);
 const nhead=['Branch','Area',PER.m?'Monthly Target':'Yearly Target','Income','Needs'];
 function noticeXlsx(){if(typeof XLSX=='undefined')throw new Error('Excel library failed to load.');const r=nrows();if(!r.length)throw new Error('No branches are below target.');
- const head=['Branch','Area',PER.m?'Monthly Target':'Yearly Target','Income','Needs'],ws=XLSX.utils.aoa_to_sheet([['Notice - Branches Below Target - '+per()],[],head].concat(r));
+ const head=['Branch','Area',PER.m?'Monthly Target':'Yearly Target','Income','Needs'],ws=XLSX.utils.aoa_to_sheet([['Notice - Branches Below Target - '+per()+nA()],[],head].concat(r));
  ws['!cols']=[{wch:26},{wch:20},{wch:16},{wch:16},{wch:16}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Below Target');
  saveFile('branches-below-target-'+stamp()+'.xlsx',new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));say('Excel file downloaded.')}
 function noticePdf(){const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('PDF library failed to load.');const r=nrows();if(!r.length)throw new Error('No branches are below target.');
  const doc=new J({orientation:'portrait',unit:'mm',format:'a4'});if(typeof doc.autoTable!='function')throw new Error('PDF table library failed to load.');
- const php=v=>'PHP '+v.toLocaleString('en-PH');doc.setFontSize(14);doc.text('Notice - Branches Below Target - '+per(),12,14);doc.setFontSize(9);doc.text(r.length+' branches below target',12,20);
+ const php=v=>'PHP '+v.toLocaleString('en-PH');doc.setFontSize(14);doc.text('Notice - Branches Below Target - '+per()+nA(),12,14);doc.setFontSize(9);doc.text(r.length+' branches below target',12,20);
  doc.autoTable({head:[['Branch','Area',PER.m?'Monthly Target':'Yearly Target','Income','Needs']],body:r.map(x=>[x[0],x[1],php(x[2]),php(x[3]),php(x[4])]),startY:24,theme:'grid',styles:{fontSize:8.5,cellPadding:1.8,overflow:'linebreak'},headStyles:{fillColor:[20,40,75],textColor:255},columnStyles:{2:{halign:'right'},3:{halign:'right'},4:{halign:'right',fontStyle:'bold'}},margin:{left:12,right:12,top:12,bottom:12}});
  saveFile('branches-below-target-'+stamp()+'.pdf',new Blob([doc.output('arraybuffer')],{type:'application/pdf'}));say('PDF file downloaded.')}
 [['chD','ch','chT','income-graph-','Income graph'],['spchD','spch','spchT','spare-parts-income-graph-','Spare parts income graph']].forEach(([btn,bid,tid,pre,lab])=>{const b=document.getElementById(btn);if(!b)return;
  b.onclick=()=>ask('Download graph',lab+' for '+document.getElementById(tid).textContent.split(' · ').slice(0,2).join(' · ')+'.',[['🖼 Image (.png)',()=>chartPng(bid,tid,pre)],['📄 PDF (.pdf)',async()=>{await chartPdf(bid,tid,pre);say('PDF file downloaded.')}]])});
-document.getElementById('ntD').onclick=()=>{const n=(window.__noticeL||[]).length;ask('Download notice',n?'All '+n+' branches below target for '+per()+' (not only the 5 shown).':'No branches are below target for '+per()+'.',n?[['📊 Excel (.xlsx)',noticeXlsx],['📄 PDF (.pdf)',noticePdf]]:[])};
+document.getElementById('ntD').onclick=()=>{const n=(window.__noticeL||[]).length;ask('Download notice',(()=>{const a=document.getElementById('a1').value,AL=a?' in '+a:'';return n?'All '+n+' branches'+AL+' below target for '+per()+' (not only the 5 shown).':'No branches'+AL+' are below target for '+per()+'.'})(),n?[['📊 Excel (.xlsx)',noticeXlsx],['📄 PDF (.pdf)',noticePdf]]:[])};
 })();
 
 /* ===== After Sales Report: ONE download button for KPI Overview + 3S Parts Sales + Service Revenue + Multi-Brand Oil Sales ===== */
@@ -1000,8 +1010,8 @@ function count(list,key,max){const c={};list.forEach(r=>{const k=nm(key(r));c[k]
 /* groups: title, rows [name,count], colours (read from the pie legend on screen), svg */
 function groups(){const list=recs(),det=document.getElementById('umdet'),svgs=[...document.querySelectorAll('#umpie svg')];
  const cols=[...det.children].map(g=>[...g.querySelectorAll('.umrow i')].map(i=>i.style.background||getComputedStyle(i).backgroundColor));
- const v=count(list,r=>r.v),br=count(list,r=>r.b,8);
- return[{t:'By violation',rows:v,tot:list.length,col:cols[0]||[],svg:svgs[0]},{t:'By branch (top '+br.length+')',rows:br,tot:br.reduce((s,z)=>s+z[1],0),col:cols[1]||[],svg:svgs[1]}]}
+ const v=count(list,r=>r.v),br=count(list,r=>r.a);
+ return[{t:'By violation',rows:v,tot:list.length,col:cols[0]||[],svg:svgs[0]},{t:'Area',rows:br,tot:list.length,col:cols[1]||[],svg:svgs[1]}]}
 function svgImg(svg,W){return new Promise((res,rej)=>{const vb=svg.viewBox.baseVal,H=Math.round(W*vb.height/vb.width),c=svg.cloneNode(true);
  c.setAttribute('xmlns','http://www.w3.org/2000/svg');c.setAttribute('width',W);c.setAttribute('height',H);c.removeAttribute('style');c.setAttribute('font-family',F);
  const s=new XMLSerializer().serializeToString(c).replace(/var\((--[\w-]+)(?:\s*,\s*([^)]+))?\)/g,(m,n,f)=>n=='--card'?'#ffffff':(V(n)||(f||'#fff').trim()));
@@ -1029,7 +1039,7 @@ async function pdf(){need();const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw
 function xlsx(){need();if(!window.XLSX)throw new Error('The Excel library did not load.');const wb=XLSX.utils.book_new(),G=groups(),list=recs();
  const ws=XLSX.utils.aoa_to_sheet([['Branch','Area','Position','Name','Violation','Date','Remarks']].concat(rowsOf()));ws['!cols']=[22,18,18,28,20,12,30].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,'Records');
  const S=[['Uniform Monitoring - Summary'],[filt()],['Total records',list.length],[]];
- G.forEach(g=>{S.push([g.t,'Records','% of '+(g===G[0]?'all':'top branches')]);g.rows.forEach(([k,n])=>S.push([k,n,+(n/g.tot*100).toFixed(1)]));S.push([])});
+ G.forEach(g=>{S.push([g.t,'Records','% of all']);g.rows.forEach(([k,n])=>S.push([k,n,+(n/g.tot*100).toFixed(1)]));S.push([])});
  const ss=XLSX.utils.aoa_to_sheet(S);ss['!cols']=[{wch:34},{wch:12},{wch:16}];XLSX.utils.book_append_sheet(wb,ss,'Summary');
  D.saveFile('uniform-monitoring-'+new Date().toISOString().slice(0,10)+'.xlsx',new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));D.say('Excel file downloaded (Records and Summary sheets).')}
 b.onclick=()=>D.ask('Download Uniform Monitoring','Follows the current filters: '+filt()+'.',[['📄 PDF - pie graphs + data',pdf],['🖼 Pie graphs (.png)',png],['📊 Excel - data (.xlsx)',async()=>xlsx()]])})();
@@ -1057,3 +1067,9 @@ function pdf(){need();const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new E
   didParseCell:d=>{if(d.section=='body'&&d.row.index==r.length){d.cell.styles.fontStyle='bold';d.cell.styles.fillColor=[230,235,244]}}});
  D.saveFile('travel-expense-'+stamp()+'.pdf',new Blob([doc.output('arraybuffer')],{type:'application/pdf'}));D.say('PDF downloaded.')}
 b.onclick=()=>D.ask('Download Travel Expense','Follows the current filters: '+filt().replace(/\.$/,'')+'.',[['📊 Excel (.xlsx)',async()=>xlsx()],['📄 PDF (.pdf)',async()=>pdf()]])})();
+
+/* ===== Mechanic Performance: the separate graph Download button is removed (the graph now downloads with Branch Performance) ===== */
+(function(){const b=document.getElementById('chD');if(b)b.remove()})();
+
+/* ===== After Sales Report: Service Revenue / Multi-Brand Oil Sales buttons removed (they download with the main After Sales Report button) ===== */
+(function(){['asSvcD','asOilD'].forEach(id=>{const b=document.getElementById(id);if(b)b.remove()})})();
